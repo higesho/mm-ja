@@ -1074,6 +1074,12 @@ def load_translations():
             continue
         n, imm, ptrs, mids = refs[k]
         ds_items.append((int(k[2:], 16), n, from_text(t), ptrs, imm, mids))
+    # 番地の表の欄が別の文字列の途中（"Black Knight" の "Knight" など）を指している所: 鍵 P.<表の中の位置>。
+    # 元の文字列を訳すと途中の位置がずれるので、欄ごとの訳を空いた所へ置き、その欄を向け替える（長さ 0 = 必ず移す）
+    for k, t in sorted(ja.items()):
+        if k.startswith("P."):
+            loc = int(k[2:], 16)
+            ds_items.append((loc, 0, from_text(t), [loc], 0, True))
     files = {}
     for l in open(os.path.join(tr, "en_cc.tsv"), encoding="utf-8"):
         k, n, t = l.rstrip("\n").split("\t")
