@@ -1005,13 +1005,18 @@ stay_low:
 class Encoder:
     """訳文を符号に直す。よく使う字は1バイト、残りは2字の組（2バイトで2マス）"""
 
-    def __init__(self, texts):
+    def __init__(self, texts, force=()):
         freq = {}
         for t in texts:
             for ch in t:
                 if is_jp(ch):
                     freq[ch] = freq.get(ch, 0) + 1
-        top = sorted(freq, key=lambda c: (-freq[c], c))[:int(os.environ.get("MM2JP_SINGLES", len(SINGLES)))]
+        nsingle = int(os.environ.get("MM2JP_SINGLES", len(SINGLES)))
+        # force の字は数に関係なく1バイトにする（職業名の頭の字。名簿の「全て見る」は頭の1バイトの後に「/」を出すので、
+        # 組の頭のバイトだと「/」と組になって別の字が出る）
+        top = [c for c in dict.fromkeys(force) if is_jp(c)]
+        top += [c for c in sorted(freq, key=lambda c: (-freq[c], c)) if c not in top]
+        top = top[:nsingle]
         self.single = {ch: SINGLES[i] for i, ch in enumerate(top)}
         self.glyph_order = []
         self.glyph_ix = {}
@@ -1211,7 +1216,7 @@ def build(game, trfile, outdir):
     for ev in P["evs"]:
         texts += [s for s in ev[4] if isinstance(s, str)]
     texts += P["st"] + P["items"] + P["mons"]
-    enc = Encoder(texts)
+    enc = Encoder(texts, [parts[0][0] for _, off, parts, _, _ in P["dsitems"] if off in CUT3 and parts and parts[0]])
 
     # 本体の文字列
     dstab = bytearray()
