@@ -898,6 +898,8 @@ VBASE = 0x400000
 
 
 # 職業名の文字列の位置（番地の表 0x5808〜 が指す元の位置と、表の欄ごとの訳 P.5808・P.581A）
+# 状態の名前の番地の表（呪い〜良好の 17 欄。早見表の状態の欄に使われる）
+COND_SLOTS = range(0x583E, 0x5860, 2)
 CLASS_NAME_LOCS = {0x5808, 0x6CD1, 0x6C57, 0x7554, 0x6CED, 0x755B, 0x6B53, 0x6C6B, 0x7562, 0x581A}
 
 
@@ -993,6 +995,16 @@ def build(ds_items, cc_texts, out_com, out_dat, ccpath):
         while k < 3:
             k += 2 if b[k] < enc.leadend and b[k] >= 0x80 else 1
         assert len(b) >= 3 and k == 3, ("職業名の先頭 3 バイトで字が切れる", c, b.hex())
+    # 早見表（Q）の状態の欄は、状態の名前の先頭 4 バイトを %c で写す。4 バイトに足りないと 0 が入って
+    # 行の残り（色を戻す {k:d}）が消え、次の行から色が変わる。字の途中で切れても化ける
+    for slot in COND_SLOTS:
+        c = [it[2] for it in ds_items if slot in it[3]]
+        assert len(c) == 1, (hex(slot), c)
+        b = enc.encode(c[0])
+        k = 0
+        while k < 4:
+            k += 2 if b[k] < enc.leadend and b[k] >= 0x80 else 1
+        assert len(b) >= 4 and k == 4, ("状態の名前の先頭 4 バイトで字が切れる", c[0], b.hex())
     # CC の差し替え: 訳を符号にして 0 区切りで並べ、圧縮して DAT に入れる
     ccraw = open(ccpath, "rb").read()
     ents = read_index(ccraw)
@@ -1099,6 +1111,9 @@ def load_translations():
         ds_items.append((int(k[2:], 16), n, from_text(t), ptrs, imm, mids))
     # 番地の表の欄が別の文字列の途中（"Black Knight" の "Knight" など）を指している所: 鍵 P.<表の中の位置>。
     # 元の文字列を訳すと途中の位置がずれるので、欄ごとの訳を空いた所へ置き、その欄を向け替える（長さ 0 = 必ず移す）
+    ploc = {int(k[2:], 16) for k in ja if k.startswith("P.")}
+    # 欄ごとの訳を置く欄は、元の文字列を移したときに書き換える欄から外す
+    ds_items = [(o, n, t, [q for q in ptrs if q not in ploc], imm, mids) for o, n, t, ptrs, imm, mids in ds_items]
     for k, t in sorted(ja.items()):
         if k.startswith("P."):
             loc = int(k[2:], 16)
