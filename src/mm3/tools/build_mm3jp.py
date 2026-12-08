@@ -467,6 +467,12 @@ gj:
     mov ah, al
     lodsb
     inc word ptr es:[0xb2c]
+    test al, al
+    jnz gs1
+    ; 2 バイトの字の前半の直後で文字列が終わっている（途中で切られた名前）: 前半は捨てて、終わりとして返す
+    mov ah, byte ptr cs:[{SAVEAH}]
+    pop es
+    {JMPF_RETPTR}
 gs1:
     mov word ptr cs:[{CURJ}], ax
     push ds
@@ -822,13 +828,16 @@ def is_jp(ch):
 class Encoder:
     """訳文を符号に直す。リード L 個（2 バイトの字）と、残りの 1 バイトの字（よく使う字から）"""
 
-    def __init__(self, texts, font):
+    def __init__(self, texts, font, force=""):
         freq = {}
         for t in texts:
             for ch in t:
                 if is_jp(ch):
                     freq[ch] = freq.get(ch, 0) + 1
         order = sorted(freq, key=lambda c: (-freq[c], c))
+        # force の字は必ず 1 バイトの字にする（先頭の数バイトだけを表示する欄で、字が途中で切れないように）
+        forced = [c for c in order if c in force]
+        order = forced + [c for c in order if c not in force]
         self.missing = [c for c in order if ord(c) not in font]
         n = len(order)
         L = 0
@@ -886,6 +895,10 @@ def cc_index_bytes(entry_no, h, off, size, flag):
 
 
 VBASE = 0x400000
+
+
+# 職業名の文字列の位置（番地の表 0x5808〜 が指す元の位置と、表の欄ごとの訳 P.5808・P.581A）
+CLASS_NAME_LOCS = {0x5808, 0x6CD1, 0x6C57, 0x7554, 0x6CED, 0x755B, 0x6B53, 0x6C6B, 0x7562, 0x581A}
 
 
 def layout_ds(ds_items, enc):
@@ -969,7 +982,17 @@ def build(ds_items, cc_texts, out_com, out_dat, ccpath):
     alltexts = [it[2] for it in ds_items] + [NOSTART + NOEND]
     for strs in cc_texts.values():
         alltexts += strs
-    enc = Encoder(alltexts, font)
+    # 早見表の職業の欄は名前の先頭 3 バイトをそのまま写して表示する。字が途中で切れないよう、
+    # 3 字以上の職業名は先頭 3 字を 1 バイトの字にする（2 字の「忍者」は 3 バイト未満だと行の残りが消えるので対象外）
+    cls = [it[2] for it in ds_items if it[0] in CLASS_NAME_LOCS]
+    assert len(cls) == 10, cls
+    enc = Encoder(alltexts, font, force="".join(c[:3] for c in cls if len(c) >= 3))
+    for c in cls:
+        b = enc.encode(c)
+        k = 0
+        while k < 3:
+            k += 2 if b[k] < enc.leadend and b[k] >= 0x80 else 1
+        assert len(b) >= 3 and k == 3, ("職業名の先頭 3 バイトで字が切れる", c, b.hex())
     # CC の差し替え: 訳を符号にして 0 区切りで並べ、圧縮して DAT に入れる
     ccraw = open(ccpath, "rb").read()
     ents = read_index(ccraw)
