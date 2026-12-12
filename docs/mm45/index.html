@@ -24,7 +24,7 @@
 町の人や王との会話、看板や碑文、謎かけ、酒場のうわさ、冒険の記録、呪文の説明、メニューやメッセージ、
 品物・呪文・怪物・地名の名前、オープニングの字幕まで、ゲームの中の文章を日本語にしています。
 ゲームのフォルダにファイルを置くだけで、ゲームのファイルは書き換えません。</p>
-<p><a class="dl" href="https://github.com/higesho/mm-ja/releases/tag/mm45-v1.5">ダウンロード（GitHub）</a></p>
+<p><a class="dl" href="https://github.com/higesho/mm-ja/releases/tag/mm45-v1.6">ダウンロード（GitHub）</a></p>
 </section>
 
 <div class="text">
@@ -63,6 +63,28 @@ GOG 版の英語版も、これまでどおり遊べます。</p>
 <li>声は英語です。話している内容は、画面の文や字幕として日本語で表示されます。CD 版で声に合わせて言い回しが違う所は、CD 版に合わせて訳しています。</li>
 <li>CD 版のセーブデータは <code>SCUMMVM_SAVES_JP_CD</code> フォルダに保存されます（フロッピー版とは別です）。</li>
 <li>CD-ROM をお持ちの場合の置き方は、同梱の「はじめにお読みください.txt」に書いてあります。</li>
+</ul>
+
+<h2>自動地図「Where Are We?」といっしょに使う</h2>
+<p>「<a href="https://www.eskimo.com/~edv/lockscroll/WhereAreWe/">Where Are We?</a>」は、DOSBox で動いているゲームを読み取って、歩いた場所の地図を自動で描く Windows 用のツールです（英語）。
+日本語版は DOSBox ではなく同梱の ScummVM で動きますが、専用のバッチファイルで起動すると、Where Are We? からも読めるようになります。パーティーの位置や向き、歩いた所の地図、能力などが Where Are We? の窓に表示されます。</p>
+<figure class="waw"><img src="img/waw.png" alt="Where Are We? の地図の画面" loading="lazy"><figcaption>Where Are We? の画面（ヴァーティゴの町。歩いた所が地図に描かれ、パーティーの位置と向きが出ています）</figcaption></figure>
+
+<h3>使い方</h3>
+<ol>
+<li><a href="https://www.eskimo.com/~edv/lockscroll/WhereAreWe/">Where Are We? のページ</a>から、開発版の「Where Are We-x64」の zip をダウンロードして展開し、中の <code>WhereAreWe.exe</code> を起動します（動作はこの開発版で確かめています）。</li>
+<li>最初の起動では、設定の案内（Welcome to "Where Are We"）が出ます。「Change the DOSBox settings for the above games to be windowed instead of fullscreen」のチェックは外してから閉じてください（日本語版は DOSBox を使いません）。「Non-administrator mode detected」と出たら「はい」で続けます。</li>
+<li>ゲームは「ワールド・オブ・ジーン日本語版（自動地図連携）.bat」（CD 版は「ワールド・オブ・ジーン日本語版（CD版・自動地図連携）.bat」）で起動します。</li>
+<li>冒険を始めると、地図にパーティーの位置が出て、歩いた所から地図が描かれていきます。ほかのゲームの地図が開いていると「Different game running」と聞かれるので、「はい」を押して Might and Magic 4-5 の地図に切り替えます。</li>
+</ol>
+
+<h3>注意</h3>
+<ul>
+<li>Where Are We? は DOSBox という名前のプログラムしか探さないため、自動地図連携のバッチファイルは、同梱の ScummVM を <code>ScummVM-XeenJP</code> フォルダに <code>dosbox_x64.exe</code> という名前で写して起動します（中身は <code>scummvm.exe</code> と同じです）。このときだけ、窓のタイトルの末尾が「XEEN」になります。</li>
+<li>ゲームの状態は Where Are We? へ渡すだけです。Where Are We? の側で値を書き換える機能（能力や品物の編集など）は、ゲームには反映されません。</li>
+<li>Where Are We? の画面（地図の説明や、怪物・品物の名前など）は英語のままです。</li>
+<li>英語版の DOSBox のゲームを同時に動かしていると、Where Are We? がそちらを読もうとすることがあります。</li>
+<li>Where Are We? は、この日本語化パッチとは別に作られているツールです。詳しい使い方は <a href="https://www.eskimo.com/~edv/lockscroll/WhereAreWe/">Where Are We? のページ</a>をご覧ください。</li>
 </ul>
 
 <h2>外し方</h2>
