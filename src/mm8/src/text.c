@@ -451,14 +451,25 @@ void text_late_init(void)
  *   標準の付加: [item+4] → 0x5f9160 + n*20 の名前、特別の付加: [item+0xc] → 0x5f9338 + n*0x1c の名前 */
 typedef char *(__fastcall *PFN_ItemName)(DWORD *item);
 static PFN_ItemName o_ItemName;
+static DWORD g_item_names;      /* 品物の表（1 件 0x30 バイト）の名前の欄の番地 */
+#define ITEM_SPECIAL 0x259      /* 持ち主の名前が付く品。付加能力は付かない */
+#define N_ENCH_STD 24
+#define N_ENCH_SPC 72
 static char *__fastcall J_ItemName(DWORD *item)
 {
     char *buf = o_ItemName(item);
-    const char *x = NULL;
+    const char *x = NULL, *name;
     size_t lx, lb;
-    if (!buf) return buf;
-    if (item[1]) x = *(const char **)(A->EnchStd + item[1] * 20);
-    else if (item[3]) x = *(const char **)(A->EnchSpc + item[3] * 0x1c);
+    if (!buf || item[0] == ITEM_SPECIAL) return buf;
+    /* 元の関数は、薬・錬金の素材・金貨・遺物では付加能力の表を引かずに名前だけを返す。
+     * これらの品では item[1] が薬の効力、item[3] が金貨の枚数なので、番号として使うと表の外を読んで落ちる */
+    name = *(const char **)(g_item_names + item[0] * 0x30);
+    if (!name || !strcmp(buf, name)) return buf;
+    if (item[1]) {
+        if (item[1] <= N_ENCH_STD) x = *(const char **)(A->EnchStd + item[1] * 20);
+    } else if (item[3]) {
+        if (item[3] <= N_ENCH_SPC) x = *(const char **)(A->EnchSpc + item[3] * 0x1c);
+    }
     if (!x || !*x || (unsigned char)x[0] < 0x80) return buf;
     lx = strlen(x);
     lb = strlen(buf);
@@ -480,6 +491,9 @@ void item_init(void)
 {
     static const BYTE head[5] = {0x56, 0x8B, 0xF1, 0x8B, 0x06};
     if (memcmp((void *)A->ItemName, head, 5)) { jlog("item: 頭が違う"); return; }
+    /* +0x33 は push dword ptr [eax + 名前の欄]（FF B0 番地） */
+    if (((BYTE *)A->ItemName)[0x33] != 0xFF || ((BYTE *)A->ItemName)[0x34] != 0xB0) { jlog("item: 名前の欄が見つからない"); return; }
+    g_item_names = *(DWORD *)(A->ItemName + 0x35);
     o_ItemName = (PFN_ItemName)make_trampoline(A->ItemName, 5);
     hook_jmp(A->ItemName, J_ItemName);
     jlog("item hook installed");
