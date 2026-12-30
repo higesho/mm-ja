@@ -99,7 +99,7 @@ static DWORD map_ptr(DWORD key)
 {
     int i;
     for (i = 0; i < 11; i++)
-        if (A->ptr_gog[i] == key) return A->ptr_this[i];
+        if (g_ptr_gog[i] == key) return A->ptr_this[i];
     return 0;
 }
 

@@ -142,48 +142,45 @@ static LONG WINAPI my_RegCreateKeyExA(HKEY k, LPCSTR sub, DWORD res, LPSTR cls, 
     return r;
 }
 
-/* ---- 版ごとの番地 ---- */
-static const Addrs ADDR_GOG = {
-    "GOG MM8-Rel.exe", 0x41bb0e, 0x4f5e60,
-    0x44adf8, 0x44ae82, 0x44af21, 0x44afba, 0x44b06b, 0x44b226,
-    0x44b450, 0x44b786, 0x44ba36, 0x44bb6c,
-    0x4a6f56, 0x4a6dc0, 0x410fad,
-    0x5dc814, 0x5e2ef8, 0xec1880,
-    0x4121c9, 0x4419ae, 0x4419cb,
-    0x4253a7, 0x4250a9, 0x4dcda2, 0x73f828,
-    0x455156, 0x5f9160, 0x5f9338,
-    0x4f2218,
-    {0x40b237, 0x40b727, 0x40eb44, 0x433145, 0x41de1d, 0x41de43, 0x41de77, 0x41deb3, 0x41def7, 0x41df43, 0x48e893},
-    {0x40b237, 0x40b727, 0x40eb44, 0x433145, 0x41de1d, 0x41de43, 0x41de77, 0x41deb3, 0x41def7, 0x41df43, 0x48e893},
-    0x516dc2, 0x516cd0, 0x75cd14,
-    0,
-};
-/* GrayFace MM8 Patch の mm8.exe（2005 年の組み立て。番地は tools/mapaddr.py で照らし合わせた） */
-static const Addrs ADDR_GF = {
-    "GrayFace mm8.exe", 0x41b3d5, 0x4f3e70,
-    0x449c7b, 0x449cfc, 0x449d8e, 0x449e23, 0x449eca, 0x44a058,
-    0x44a253, 0x44a50f, 0x44a7b2, 0x44a8e5,
-    0x4a4e9f, 0x4a4d01, 0x410aa5,
-    0x5dc8e0, 0x5e2fc4, 0xec1980,
-    0x411c9b, 0x440b07, 0x440b24,
-    0x424b4d, 0x424863, 0x4d9f62, 0x73f910,
-    0x453d58, 0x5f9248, 0x5f9420,
-    0x4f0218,
-    {0x40b237, 0x40b727, 0x40eb44, 0x433145, 0x41de1d, 0x41de43, 0x41de77, 0x41deb3, 0x41def7, 0x41df43, 0x48e893},
-    {0x40af4d, 0x40b40d, 0x40e661, 0x4326fc, 0x41d678, 0x41d69e, 0x41d6d2, 0x41d70e, 0x41d752, 0x41d79e, 0x48ccd4},
-    0x516e6a, 0x516d78, 0x75cdfc,
-    0x460c50,
-};
+/* ---- 本体の中の番地 ----
+ * 決め打ちせず、sigs.h の型で exe の中を探す（数字は型の目印で、GOG 版 MM8-Rel.exe での番地）。
+ * GOG 版（2000 年の組み立て）と GrayFace MM8 Patch の mm8.exe（2005 年の組み立て）のどちらにも当たる。 */
+#define SIG_IMPL
+#include "sigfind.inc"
+static Addrs g_found;
 const Addrs *A;
+const DWORD g_ptr_gog[11] = {0x40b237, 0x40b727, 0x40eb44, 0x433145, 0x41de1d, 0x41de43, 0x41de77, 0x41deb3, 0x41def7, 0x41df43, 0x48e893};
 
-static int check_ver(const Addrs *a)
+static int game_ok(void)
 {
-    const BYTE *p = (const BYTE *)a->check_at;
-    __try {
-        return p[0] == 0x68 && *(DWORD *)(p + 1) == a->check_val;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 0;
+    static const DWORD key[] = {        /* Addrs の GetLineWidth から DbgVal までと同じ並び */
+        0x44adf8, 0x44ae82, 0x44af21, 0x44afba, 0x44b06b, 0x44b226,
+        0x44b450, 0x44b786, 0x44ba36, 0x44bb6c,
+        0x4a6f56, 0x4a6dc0, 0x410fad,
+        0x5dc814, 0x5e2ef8, 0xec1880,
+        0x4121c9, 0x4419ae, 0x4419cb,
+        0x4253a7, 0x4250a9, 0x4dcda2, 0x73f828,
+        0x455156, 0x5f9160, 0x5f9338,
+        0x4f2218,
+        0x40b236, 0x40b726, 0x40eb43, 0x433144, 0x41de1c, 0x41de42, 0x41de76, 0x41deb2, 0x41def6, 0x41df42, 0x48e892,
+        0x516dc2, 0x516cd0, 0x75cd14 };     /* 後ろの 3 つは試験版だけが使う */
+    const int n = sizeof(key) / sizeof(key[0]);
+    DWORD *v = &g_found.GetLineWidth;
+    int i;
+    sig_init();
+    for (i = 0; i < n; i++) {
+        v[i] = VA(key[i]);
+        if (!v[i] && i < n - 3) { jlog("見つからない: %x", key[i]); return 0; }
     }
+    for (i = 0; i < 11; i++) g_found.ptr_this[i]++;     /* 型は命令の頭。文の番地はその 1 バイト後ろ */
+    /* 入口で MM8patch.dll を読み込む exe（GrayFace）だけ、WinMain で止まる */
+    if (VA(0x4e7d9c)) {
+        g_found.WinMain = VA(0x462176);
+        if (!g_found.WinMain) { jlog("見つからない: WinMain"); return 0; }
+    }
+    g_found.name = g_found.WinMain ? "GrayFace mm8.exe" : "GOG MM8-Rel.exe";
+    A = &g_found;
+    return 1;
 }
 
 /* ---- GrayFace: 本体の始まりで一度だけ ----
@@ -227,9 +224,7 @@ BOOL WINAPI DllMain(HINSTANCE hi, DWORD reason, LPVOID rsv)
 #else
         (void)s; (void)path;
 #endif
-        if (check_ver(&ADDR_GOG)) A = &ADDR_GOG;
-        else if (check_ver(&ADDR_GF)) A = &ADDR_GF;
-        else {
+        if (!game_ok()) {       /* 書き換えを始める前に全部探す */
             jlog("知らない版なので何もしません");
             return TRUE;
         }

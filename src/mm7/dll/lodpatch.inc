@@ -10,7 +10,7 @@ static int lod_size(void *lod, const char *name)
     u8 head[0x120];
     unsigned diroff, count, i, size = 0;
     u8 *dir;
-    const char *f = lod == (void *)0x6BE8D8 ? "data\\events.lod" : lod == (void *)0x6D0490 ? "data\\icons.lod" : NULL;
+    const char *f = lod == (void *)VA(0x6BE8D8) ? "data\\events.lod" : lod == (void *)VA(0x6D0490) ? "data\\icons.lod" : NULL;
     if (!f) return -1;
     _snprintf(path, MAX_PATH, "%s\\%s", gamedir, f);
     h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -174,7 +174,7 @@ typedef unsigned (__cdecl *Fread_t)(void *buf, unsigned size, unsigned count, vo
 static int last_size;       /* 直前に差し替えたファイルの、差し替え後の大きさ（差し替えていなければ 0） */
 static unsigned __cdecl J_FreadHdr(void *buf, unsigned size, unsigned count, void *fp)
 {
-    unsigned r = ((Fread_t)0x4CB8A5)(buf, size, count, fp);
+    unsigned r = ((Fread_t)VA(0x4CB8A5))(buf, size, count, fp);
     if (last_size > 0 && size * count >= 0x30) {
 #ifdef MM7JP_TEST
         logmsg("見出しの大きさ %u -> %d\n", *(unsigned *)((u8 *)buf + 0x28) ? *(unsigned *)((u8 *)buf + 0x28) : *(unsigned *)((u8 *)buf + 0x14), last_size);

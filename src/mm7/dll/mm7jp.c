@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include "jfont.h"
+#define SIG_IMPL
+#include "sigfind.inc"      /* 番地は決め打ちせず、sigs.h の型で実行時に探す（数字は型の目印で、GOG 版 1.1 での番地） */
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -42,18 +44,18 @@ HRESULT WINAPI DllCanUnloadNow(void)
 { DICanUnload f = (DICanUnload)get_real("DllCanUnloadNow"); return f ? f() : S_FALSE; }
 
 /* ---- 本体の部品 ---- */
-#define RENDER ((void *)0xDF1A68)
+#define RENDER ((void *)VA(0xDF1A68))
 typedef void (__fastcall *RenderDrawText_t)(void *ecx, int edx, int x, int y, const u8 *pix, int w, int h, const void *pal, int color, int shadow);
 typedef void (__fastcall *RenderDrawTextPal_t)(void *ecx, int edx, int x, int y, const u8 *pix, int w, int h, const void *pal, int transp);
 typedef void (__fastcall *DrawCharToBuff_t)(u16 *dst, const u8 *pix, int w, int h, const void *pal, int color, int pitchbytes);
-#define RenderDrawText ((RenderDrawText_t)0x4A6BDF)
-#define RenderDrawTextPal ((RenderDrawTextPal_t)0x4A6A41)
-#define DrawCharToBuff ((DrawCharToBuff_t)0x40F851)
-#define FIT_BUF ((u8 *)0x5C4430)
+#define RenderDrawText ((RenderDrawText_t)VA(0x4A6BDF))
+#define RenderDrawTextPal ((RenderDrawTextPal_t)VA(0x4A6A41))
+#define DrawCharToBuff ((DrawCharToBuff_t)VA(0x40F851))
+#define FIT_BUF ((u8 *)VA(0x5C4430))
 #define FIT_BUF_SIZE 0x1800
-#define RECT_BUF ((u8 *)0x5C6400)
-#define CUR_COLOR (*(int *)0x5C6C34)
-#define STATUS_BUF ((u8 *)0x5C32A8)
+#define RECT_BUF ((u8 *)VA(0x5C6400))
+#define CUR_COLOR (*(int *)VA(0x5C6C34))
+#define STATUS_BUF ((u8 *)VA(0x5C32A8))
 
 typedef struct { int x, y, w, h, z, ww; } Win;
 
@@ -634,7 +636,7 @@ void __fastcall J_ShowStatus(const u8 *s, int sec)
  * 訳では後付けの語も「腕力の」のように前に付く形で書く */
 static u8 tramp_itemname[16];
 typedef char *(__fastcall *ItemName_t)(int *it, int edx);
-#define ITEM_REC(id) ((u8 *)0x5D2860 + (id) * 0x30)
+#define ITEM_REC(id) ((u8 *)VA(0x5D2860) + (id) * 0x30)
 char *__fastcall J_ItemName(int *it, int edx)
 {
     char *buf = ((ItemName_t)(void *)tramp_itemname)(it, edx);
@@ -643,8 +645,8 @@ char *__fastcall J_ItemName(int *it, int edx)
     const char *add = NULL;
     static char tmp[256];
     if (!buf || !name || id == 0x259 || !strcmp(buf, name)) return buf;
-    if (it[1]) add = *(const char **)(0x5DBE50 + it[1] * 20);
-    else if (it[3]) add = *(const char **)(0x5DC028 + it[3] * 0x1C);
+    if (it[1]) add = *(const char **)(VA(0x5DBE50) + it[1] * 20);
+    else if (it[3]) add = *(const char **)(VA(0x5DC028) + it[3] * 0x1C);
     if (!add) return buf;
     _snprintf(tmp, sizeof(tmp) - 1, "%s%s", add, name);
     tmp[sizeof(tmp) - 1] = 0;
@@ -688,10 +690,10 @@ typedef u8 *(__fastcall *LodLoad_t)(void *lod, int edx, const char *name, int ki
 typedef void *(__fastcall *GameAlloc_t)(void *ecx, int edx, int a, int size, void *hdr);
 typedef void (__fastcall *GameFree_t)(void *ecx, int edx, void *p);
 typedef void *(__cdecl *CrtMalloc_t)(size_t);
-#define GameAlloc ((GameAlloc_t)0x4266FE)
-#define GameFree ((GameFree_t)0x42641D)
-#define CrtMalloc ((CrtMalloc_t)0x4CADC2)
-#define ALLOCATOR ((void *)0x7029A8)
+#define GameAlloc ((GameAlloc_t)VA(0x4266FE))
+#define GameFree ((GameFree_t)VA(0x42641D))
+#define CrtMalloc ((CrtMalloc_t)VA(0x4CADC2))
+#define ALLOCATOR ((void *)VA(0x7029A8))
 
 static char jpdir[MAX_PATH];
 static char gamedir[MAX_PATH];
@@ -803,7 +805,7 @@ static BOOL WINAPI T_GetCursorPos(LPPOINT pt)
 /* 試験用: 前面でなくても止まらないようにする */
 static BOOL WINAPI T_WaitMessage(void)
 {
-    *(u8 *)0x6BE1E5 &= ~1;
+    *(u8 *)VA(0x6BE1E5) &= ~1;
     Sleep(1);
     return TRUE;
 }
@@ -895,14 +897,30 @@ static void restart_without_win95(void)
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
+static int sig_ok(void)
+{
+    static const DWORD test_only[] = {      /* 試験版だけが使う */
+        0x4D8074, 0x4D8168, 0x4D8008, 0x4D8260, 0x4D825C, 0x4D8270, 0x4D81BC, 0x6BE1E5, 0x4A520D };
+    const int nt = sizeof(test_only) / sizeof(test_only[0]);
+    DWORD k;
+    int i, j;
+    sig_init();
+    for (i = 0; (k = sig_missing(i)) != 0; i++) {
+        for (j = 0; j < nt && test_only[j] != k; j++) ;
+        if (j == nt) return 0;
+    }
+    return 1;
+}
+
 static void install(void)
 {
     char *p;
-    /* GOG 版 1.1 か確かめる */
-    if (!check(0x44C54A, "51578954240485D28BF9") || !check(0x44CE34, "558BEC83EC2C") ||
-        !check(0x410897, "558BEC83EC4C") || !check(0x44C1A1, "5657BFA8325C00") ||
-        !check(0x44C794, "558BEC83EC1C") ||
-        !check(0x44C474, "558BEC83EC0C")) {
+    /* 書き換えを始める前に全部探す。一つでも見つからなければ何もしない（試験版だけの番地は別） */
+    if (!sig_ok()) { code_ok = 0; return; }
+    if (!check(VA(0x44C54A), "51578954240485D28BF9") || !check(VA(0x44CE34), "558BEC83EC2C") ||
+        !check(VA(0x410897), "558BEC83EC4C") || !check(VA(0x44C1A1), "5657BF") || *(DWORD *)(VA(0x44C1A1) + 3) != VA(0x5C32A8) ||
+        !check(VA(0x44C794), "558BEC83EC1C") ||
+        !check(VA(0x44C474), "558BEC83EC0C")) {
         code_ok = 0;
         return;
     }
@@ -915,13 +933,13 @@ static void install(void)
 
     {
         DWORD old;
-        void **iat = (void **)0x4D8000;      /* RegOpenKeyExA */
+        void **iat = (void **)VA(0x4D8000);      /* RegOpenKeyExA */
         if (*iat == (void *)GetProcAddress(GetModuleHandleA("advapi32.dll"), "RegOpenKeyExA")) {
             VirtualProtect(iat, 4, PAGE_READWRITE, &old);
             *iat = (void *)J_RegOpenKeyExA;
             VirtualProtect(iat, 4, old, &old);
         }
-        iat = (void **)0x4D800C;              /* RegCreateKeyExA */
+        iat = (void **)VA(0x4D800C);              /* RegCreateKeyExA */
         if (*iat == (void *)GetProcAddress(GetModuleHandleA("advapi32.dll"), "RegCreateKeyExA")) {
             VirtualProtect(iat, 4, PAGE_READWRITE, &old);
             *iat = (void *)J_RegCreateKeyExA;
@@ -935,50 +953,50 @@ static void install(void)
         strcpy(lp, jpdir);
         strcat(lp, "_log.txt");
         logf = fopen(lp, "w");
-        set_iat(0x4D8074, (void *)L_CreateFileA);
-        set_iat(0x4D8168, (void *)L_GlobalMemoryStatus);
+        set_iat(VA(0x4D8074), (void *)L_CreateFileA);
+        set_iat(VA(0x4D8168), (void *)L_GlobalMemoryStatus);
     }
-    if (GetEnvironmentVariableA("MM7JP_SOFT", NULL, 0)) set_iat(0x4D8008, (void *)T_RegQueryValueExA);
+    if (GetEnvironmentVariableA("MM7JP_SOFT", NULL, 0)) set_iat(VA(0x4D8008), (void *)T_RegQueryValueExA);
     if (GetEnvironmentVariableA("MM7JP_TEST", NULL, 0)) {
-        set_iat(0x4D8260, (void *)T_GetAsyncKeyState);
-        set_iat(0x4D825C, (void *)T_GetCursorPos);
-        set_iat(0x4D8270, (void *)T_WaitMessage);
-        set_iat(0x4D81BC, (void *)T_GetForegroundWindow);
+        set_iat(VA(0x4D8260), (void *)T_GetAsyncKeyState);
+        set_iat(VA(0x4D825C), (void *)T_GetCursorPos);
+        set_iat(VA(0x4D8270), (void *)T_WaitMessage);
+        set_iat(VA(0x4D81BC), (void *)T_GetForegroundWindow);
         strcpy(jpdir_shot, jpdir);
         strcat(jpdir_shot, "_shot.raw");
-        if (check(0x4A520D, "518D81E400040056")) {
-            make_tramp(tramp_endscene, 0x4A520D, 7);
-            write_jmp(0x4A520D, (void *)T_EndScene);
+        if (check(VA(0x4A520D), "518D81E400040056")) {
+            make_tramp(tramp_endscene, VA(0x4A520D), 7);
+            write_jmp(VA(0x4A520D), (void *)T_EndScene);
         }
     }
     if (GetEnvironmentVariableA("MM7JP_NOHOOK", NULL, 0)) return;
 #endif /* MM7JP_TEST */
-    write_jmp(0x44C54A, (void *)J_GetLineWidth);
-    write_jmp(0x44C5C9, (void *)J_CalcTextHeight);
-    write_jmp(0x44C65A, (void *)J_GetStringHeight2);
-    write_jmp(0x44C6EE, (void *)J_GetPageTop);
-    write_jmp(0x44C794, (void *)J_FitText);
-    write_jmp(0x44C95F, (void *)J_FitText2);
-    write_jmp(0x44CB7B, (void *)J_DrawTextInRect);
-    write_jmp(0x44CE34, (void *)J_DrawText);
-    write_jmp(0x44D0E1, (void *)J_DrawTextLineToBuff);
-    write_jmp(0x44D213, (void *)J_DrawTextLine);
-    make_tramp(tramp_status, 0x44C1A1, 7);
-    write_jmp(0x44C1A1, (void *)J_ShowStatus);
-    if (check(0x4564DF, "568BF1578B06")) {
-        make_tramp(tramp_itemname, 0x4564DF, 6);
-        write_jmp(0x4564DF, (void *)J_ItemName);
+    write_jmp(VA(0x44C54A), (void *)J_GetLineWidth);
+    write_jmp(VA(0x44C5C9), (void *)J_CalcTextHeight);
+    write_jmp(VA(0x44C65A), (void *)J_GetStringHeight2);
+    write_jmp(VA(0x44C6EE), (void *)J_GetPageTop);
+    write_jmp(VA(0x44C794), (void *)J_FitText);
+    write_jmp(VA(0x44C95F), (void *)J_FitText2);
+    write_jmp(VA(0x44CB7B), (void *)J_DrawTextInRect);
+    write_jmp(VA(0x44CE34), (void *)J_DrawText);
+    write_jmp(VA(0x44D0E1), (void *)J_DrawTextLineToBuff);
+    write_jmp(VA(0x44D213), (void *)J_DrawTextLine);
+    make_tramp(tramp_status, VA(0x44C1A1), 7);
+    write_jmp(VA(0x44C1A1), (void *)J_ShowStatus);
+    if (check(VA(0x4564DF), "568BF1578B06")) {
+        make_tramp(tramp_itemname, VA(0x4564DF), 6);
+        write_jmp(VA(0x4564DF), (void *)J_ItemName);
     }
-    make_tramp(tramp_loadfont, 0x44C474, 6);
-    write_jmp(0x44C474, (void *)J_LoadFont);
-    make_tramp(tramp_lod, 0x410897, 6);
-    write_jmp(0x410897, (void *)J_LodLoad);
+    make_tramp(tramp_loadfont, VA(0x44C474), 6);
+    write_jmp(VA(0x44C474), (void *)J_LoadFont);
+    make_tramp(tramp_lod, VA(0x410897), 6);
+    write_jmp(VA(0x410897), (void *)J_LodLoad);
     /* 0x443D54「call fread（LOD の見出し）」を包む。文字列集の大きさを訳後のものにする */
-    if (*(u8 *)0x443D54 == 0xE8 && 0x443D54 + 5 + *(int *)0x443D55 == 0x4CB8A5) {
+    if (*(u8 *)VA(0x443D54) == 0xE8 && VA(0x443D54) + 5 + *(int *)(VA(0x443D54) + 1) == VA(0x4CB8A5)) {
         DWORD old;
-        VirtualProtect((void *)0x443D54, 5, PAGE_EXECUTE_READWRITE, &old);
-        *(DWORD *)0x443D55 = (DWORD)J_FreadHdr - (0x443D54 + 5);
-        VirtualProtect((void *)0x443D54, 5, old, &old);
+        VirtualProtect((void *)VA(0x443D54), 5, PAGE_EXECUTE_READWRITE, &old);
+        *(DWORD *)(VA(0x443D54) + 1) = (DWORD)J_FreadHdr - (VA(0x443D54) + 5);
+        VirtualProtect((void *)VA(0x443D54), 5, old, &old);
     }
 }
 

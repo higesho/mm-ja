@@ -21,10 +21,9 @@ void text_init(const char *gamedir);
 void text_late_init(void);
 void item_init(void);
 
-/* 本体の版ごとの番地（GOG 版 MM8-Rel.exe と、GrayFace パッチの mm8.exe） */
+/* 本体の中の番地。sigs.h の型で実行時に探して入れる（GOG 版 MM8-Rel.exe と、GrayFace パッチの mm8.exe のどちらでも）。
+   並びは mm8jp.c の game_ok() の key と同じ */
 typedef struct {
-    const char *name;
-    DWORD check_at, check_val;          /* 字体の読み込みの push imm */
     /* 字体の関数 */
     DWORD GetLineWidth, CalcTextHeight, CalcTextHeight2, GetPageTop, FitText, FitTwoFont,
           DrawTextInRect, DrawText, DrawTextLineToBuff, DrawTextLine;
@@ -37,13 +36,15 @@ typedef struct {
     DWORD ItemName, EnchStd, EnchSpc;
     /* 本体の中の文（訳のデータは GOG 版の番地で持つ） */
     DWORD card_table;                   /* アルカメイジのカード表 */
-    DWORD ptr_gog[11], ptr_this[11];    /* 命令の中の文の番地 */
+    DWORD ptr_this[11];                 /* 命令の中の文の番地 */
     /* 試験用 */
     DWORD MenuFlag, MouseRec, DbgVal;
     /* GrayFace: 本体の始まり（WinMain）。0 なら使わない */
     DWORD WinMain;
+    const char *name;
 } Addrs;
 
 extern const Addrs *A;
+extern const DWORD g_ptr_gog[11];     /* 訳のデータの @ptr の鍵（GOG 版での番地。ptr_this と同じ並び） */
 #define CARD_TABLE_GOG 0x4f2218
 #define CARD_TABLE_SIZE (102 * 0x6c)
