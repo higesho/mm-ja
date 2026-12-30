@@ -870,6 +870,31 @@ static int check(DWORD at, const char *hex)
     return 1;
 }
 
+/* ---- 互換設定 WIN95 を外して起動し直す ----
+ * GOG は MM7.exe に互換設定 WIN95 を付けて起動し、設定は環境変数 __COMPAT_LAYER で MM7-Rel.exe に引き継がれる。
+ * この設定が付いた起動でだけ落ちるという報告があるので、付いていたら、設定を外して自分をもう一度起動する
+ * （MM7-Rel.exe を直接起動したときと同じ状態になる）。起動できなければ、そのまま続ける。
+ * 起動し直した側には MM7JP_RESTARTED を渡し、2 回は行わない。 */
+static void restart_without_win95(void)
+{
+    char layer[1024];
+    WCHAR exe[MAX_PATH];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    DWORD n = GetEnvironmentVariableA("__COMPAT_LAYER", layer, sizeof(layer));
+    if (!n || n >= sizeof(layer) || GetEnvironmentVariableA("MM7JP_RESTARTED", NULL, 0)) return;
+    if (!strstr(_strupr(layer), "WIN95")) return;
+    n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    GetStartupInfoW(&si);
+    SetEnvironmentVariableA("MM7JP_RESTARTED", "1");
+    SetEnvironmentVariableA("__COMPAT_LAYER", NULL);
+    if (!CreateProcessW(exe, GetCommandLineW(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
 static void install(void)
 {
     char *p;
@@ -881,6 +906,7 @@ static void install(void)
         code_ok = 0;
         return;
     }
+    restart_without_win95();
     GetModuleFileNameA(NULL, jpdir, MAX_PATH);
     p = strrchr(jpdir, '\\');
     if (p) *p = 0;
